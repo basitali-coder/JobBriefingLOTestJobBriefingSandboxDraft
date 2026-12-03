@@ -22,6 +22,12 @@ Notes:  Enter username should be handled in MMO backend for single sign-on
                 color:green; 
                 font-weight:500;
                 }    
+            .extra-variable-row{
+                margin-bottom: 16px;
+            }
+            .extra-variable-row input{
+                margin-right: 8px;
+            }
             #statusheading{
                 font-weight: 900;
                 margin-left:30px;
@@ -42,6 +48,18 @@ Notes:  Enter username should be handled in MMO backend for single sign-on
         <label for="flowapiname">Flow API Name</label>
         <input id="flowapiname" type="text" placeholder="Case_Job_Brief">
         <br/><br/>
+        <label for="vrn">VRN</label>
+        <input id="vrn" type="text" placeholder="JY27ABC">
+        <br/><br/>
+        <label for="obuSerial">OBU Serial</label>
+        <input id="obuSerial" type="text" placeholder="61122">
+        <br/><br/>
+        <label for="mmoJobNumber">MMO Job Number</label>
+        <input id="mmoJobNumber" type="text" placeholder="Job1234">
+        <br/><br/>
+        <div id="extraVariables"></div>
+        <button id="addVariableButton" type="button">Add variable</button>
+        <br/><br/>
         <button id="loginButton" style="display:none">Login to Salesforce</button>
         <button id="loadBothSequentially">Login and load flow</button>
         <button id="loadFlowButton" disabled>Load flow</button>        
@@ -58,6 +76,50 @@ Notes:  Enter username should be handled in MMO backend for single sign-on
             let isLOWrapperComponentReady = false;
             let caseNumberOut = null;
             let flowApiNameOut = null;
+            let flowInputVariablesOut = {};
+
+            //Add a key/value row for an extra flow input variable
+            document.getElementById("addVariableButton").onclick = function () {
+                const row = document.createElement("div");
+                row.className = "extra-variable-row";
+
+                const keyInput = document.createElement("input");
+                keyInput.type = "text";
+                keyInput.className = "extra-variable-key";
+                keyInput.placeholder = "Variable name";
+
+                const valueInput = document.createElement("input");
+                valueInput.type = "text";
+                valueInput.className = "extra-variable-value";
+                valueInput.placeholder = "Value";
+
+                const removeButton = document.createElement("button");
+                removeButton.type = "button";
+                removeButton.textContent = "Remove";
+                removeButton.onclick = () => row.remove();
+
+                row.append(keyInput, valueInput, removeButton);
+                document.getElementById("extraVariables").appendChild(row);
+                keyInput.focus();
+            };
+
+            //Collect fixed + extra inputs into flowInputVariables (empty values are skipped)
+            function collectFlowInputVariables(){
+                const variables = {};
+                const vrn = document.getElementById("vrn").value.trim();
+                const obuSerial = document.getElementById("obuSerial").value.trim();
+                const mmoJobNumber = document.getElementById("mmoJobNumber").value.trim();
+                if(vrn){ variables.vrn = vrn; }
+                if(obuSerial){ variables.obuSerial = isNaN(Number(obuSerial)) ? obuSerial : Number(obuSerial); }
+                if(mmoJobNumber){ variables.mmoJobNumber = mmoJobNumber; }
+
+                document.querySelectorAll("#extraVariables .extra-variable-row").forEach(row => {
+                    const key = row.querySelector(".extra-variable-key").value.trim();
+                    const value = row.querySelector(".extra-variable-value").value.trim();
+                    if(key){ variables[key] = value; }
+                });
+                return variables;
+            }
 
             //Case number validation
             caseNumberInputElement.addEventListener("invalid", function () {
@@ -176,21 +238,24 @@ Notes:  Enter username should be handled in MMO backend for single sign-on
             function setFlowAndCaseToLOComponent(casenumber, flowapiname){
                 flowApiNameOut = flowapiname;
                 caseNumberOut = casenumber;
+                flowInputVariablesOut = collectFlowInputVariables();
                 if(!isLOWrapperComponentReady){return};
                 sendCaseNumberAndFlowEvent();
             }
 
             function sendCaseNumberAndFlowEvent(){
                 if(flowApiNameOut && caseNumberOut){
-                    wrapperContainer.dispatchEvent(new CustomEvent("loadflow", {detail: {flowApiName: flowApiNameOut,
-                                                                                caseNumber: caseNumberOut
-                                                                                },
+                    let detail = {flowApiName: flowApiNameOut,
+                                caseNumber: caseNumberOut,
+                                flowInputVariables: flowInputVariablesOut
+                                };
+                    wrapperContainer.dispatchEvent(new CustomEvent("loadflow", {detail: detail,
                                                                                 bubbles: true,
                                                                                 composed: true}));
-                    // let statusTextElement = document.getElementById("statustext");
-                    // statusTextElement.textContent = "Requested flow: " + flowApiNameOut + " with Case Number: " + caseNumberOut;
-                    // statusTextElement.style.color = "green";                                                            
-                    console.log("Dispatched loadflow event:", JSON.stringify({flowApiName: flowApiNameOut, caseNumber: caseNumberOut}));
+                    let statusTextElement = document.getElementById("statustext");
+                    statusTextElement.textContent = "Requested flow with -> " + JSON.stringify(detail);
+                    statusTextElement.style.color = "green";                                                            
+                    console.log("Dispatched loadflow event:", JSON.stringify(detail));
                 }
             }
 
